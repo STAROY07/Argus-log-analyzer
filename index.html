@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Argus — Web Log Threat Analyzer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="scan-strip" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">◎</span>
+    <div>
+      <h1>Argus</h1>
+      <p class="sub">Web server log threat analyzer</p>
+    </div>
+  </div>
+  <button class="btn btn-outline" id="exportBtn" disabled>Export report</button>
+</header>
+
+<main>
+
+  <section class="card intake">
+    <label for="logInput" class="field-label">Paste a web server log, or load the sample set</label>
+    <textarea id="logInput" spellcheck="false" placeholder="192.168.1.10 - - [26/Dec/2026:14:02:11] &quot;GET /filter?category=Gifts'+OR+1=1-- HTTP/1.1&quot; 200"></textarea>
+    <div class="intake-actions">
+      <button class="btn btn-primary" id="scanBtn">Scan log</button>
+      <button class="btn btn-ghost" id="sampleBtn">Load sample log</button>
+      <button class="btn btn-ghost" id="clearBtn">Clear</button>
+      <span class="line-count" id="lineCount">0 lines loaded</span>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs" hidden>
+    <button class="tab active" data-tab="overview">Overview</button>
+    <button class="tab" data-tab="findings">Findings</button>
+    <button class="tab" data-tab="watchlist">IP Watchlist</button>
+    <button class="tab" data-tab="timeline">Timeline</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <section class="panel" id="panel-overview" data-panel>
+    <div class="score-row">
+      <div class="score-dial" id="scoreDial">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+          <circle cx="60" cy="60" r="52" class="dial-track"></circle>
+          <circle cx="60" cy="60" r="52" class="dial-fill" id="dialFill"></circle>
+        </svg>
+        <div class="dial-label">
+          <span class="dial-num" id="scoreNum">0</span>
+          <span class="dial-unit">/ 100</span>
+        </div>
+      </div>
+      <div class="score-copy">
+        <p class="score-title" id="scoreTitle">No scan yet</p>
+        <p class="score-desc" id="scoreDesc">Load a log and run a scan to see an overall exposure score for this traffic sample.</p>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat"><span class="stat-num" id="statTotal">0</span><span class="stat-lab">Lines scanned</span></div>
+      <div class="stat stat-critical"><span class="stat-num" id="statCritical">0</span><span class="stat-lab">Critical</span></div>
+      <div class="stat stat-high"><span class="stat-num" id="statHigh">0</span><span class="stat-lab">High</span></div>
+      <div class="stat stat-medium"><span class="stat-num" id="statMedium">0</span><span class="stat-lab">Medium</span></div>
+      <div class="stat stat-low"><span class="stat-num" id="statLow">0</span><span class="stat-lab">Low</span></div>
+      <div class="stat"><span class="stat-num" id="statClean">0</span><span class="stat-lab">Clean</span></div>
+    </div>
+
+    <div class="category-breakdown">
+      <p class="block-label">Findings by category</p>
+      <div id="categoryBars" class="category-bars"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-findings" data-panel hidden>
+    <div class="table-toolbar">
+      <p class="block-label">All flagged lines</p>
+      <select id="riskFilter">
+        <option value="all">All risk levels</option>
+        <option value="critical">Critical only</option>
+        <option value="high">High only</option>
+        <option value="medium">Medium only</option>
+        <option value="low">Low only</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Line</th><th>Risk</th><th>Category</th><th>Source IP</th><th>Raw entry</th></tr></thead>
+        <tbody id="findingsBody"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="findingsEmpty" hidden>No entries match this filter.</p>
+  </section>
+
+  <section class="panel" id="panel-watchlist" data-panel hidden>
+    <p class="block-label">Source IPs ranked by risk</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>IP address</th><th>Events</th><th>Highest risk</th><th>Categories seen</th></tr></thead>
+        <tbody id="watchlistBody"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="watchlistEmpty" hidden>No source IPs could be identified in this log.</p>
+  </section>
+
+  <section class="panel" id="panel-timeline" data-panel hidden>
+    <p class="block-label">Events over time</p>
+    <div id="timelineChart" class="timeline-chart"></div>
+    <p class="empty" id="timelineEmpty" hidden>No timestamps could be parsed from this log, so a timeline can't be drawn. Common Log Format timestamps look like [26/Dec/2026:14:02:11].</p>
+  </section>
+
+  <section class="panel" id="panel-settings" data-panel hidden>
+    <p class="block-label">Detection rules</p>
+    <p class="settings-note">Turn rules off if they are producing too many false positives for your log format. Disabled rules are skipped entirely on the next scan.</p>
+    <div id="ruleToggles" class="rule-toggles"></div>
+
+    <p class="block-label" style="margin-top:22px">Brute-force sensitivity</p>
+    <div class="threshold-row">
+      <label for="bruteThreshold">Flag an IP after this many failed logins</label>
+      <input type="number" id="bruteThreshold" min="2" max="20" value="3">
+    </div>
+
+    <p class="block-label" style="margin-top:22px">Rate anomaly sensitivity</p>
+    <div class="threshold-row">
+      <label for="rateThreshold">Flag an IP after this many requests in one minute</label>
+      <input type="number" id="rateThreshold" min="5" max="500" value="20">
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>Built by Aditiya Singh as a cybersecurity capstone project. Detection rules are pattern and heuristic based, designed for learning and demonstration — not a production security product. Only analyze logs you own or are authorized to review.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
